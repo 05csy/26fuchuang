@@ -1,0 +1,470 @@
+<template>
+  <div class="progress-panel">
+    <div class="panel-header">
+      <h3>学习进度</h3>
+      <el-button
+        :icon="Refresh"
+        circle
+        size="small"
+        @click="handleRefresh"
+      />
+    </div>
+
+    <el-scrollbar class="panel-content">
+      <!-- 整体进度 -->
+      <div class="progress-overview">
+        <div class="progress-circle">
+          <el-progress
+            type="circle"
+            :percentage="overallProgress"
+            :width="100"
+            :color="progressColor"
+          >
+            <template #default="{ percentage }">
+              <span class="progress-text">{{ percentage }}%</span>
+            </template>
+          </el-progress>
+        </div>
+        <div class="progress-info">
+          <div class="info-item">
+            <span class="info-label">已学时长</span>
+            <span class="info-value">{{ watchedTime }}</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">剩余时间</span>
+            <span class="info-value">{{ remainingTime }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 知识点掌握状态 -->
+      <div class="mastery-section">
+        <div class="section-header">
+          <h4>知识点掌握</h4>
+          <el-tag size="small">{{ masteredCount }}/{{ totalCount }}</el-tag>
+        </div>
+
+        <div class="mastery-list">
+          <div
+            v-for="item in knowledgeList"
+            :key="item.knowledgeId"
+            class="mastery-item"
+            :class="`mastery-${item.status}`"
+            @click="handleToggleMastery(item)"
+          >
+            <div class="mastery-icon">
+              <el-icon v-if="item.status === 'mastered'"><CircleCheck /></el-icon>
+              <el-icon v-else-if="item.status === 'learning'"><Clock /></el-icon>
+              <el-icon v-else><Circle /></el-icon>
+            </div>
+            <div class="mastery-info">
+              <div class="mastery-name">{{ item.name }}</div>
+              <div class="mastery-status">{{ getStatusText(item.status) }}</div>
+            </div>
+            <el-icon class="mastery-arrow"><ArrowRight /></el-icon>
+          </div>
+        </div>
+      </div>
+
+      <!-- 学习记录 -->
+      <el-collapse class="records-collapse" v-model="activeCollapse">
+        <el-collapse-item title="提问历史" name="questions">
+          <div class="questions-list">
+            <div
+              v-for="(qa, index) in qaHistory.slice(0, 5)"
+              :key="index"
+              class="question-item"
+            >
+              <div class="question-q">{{ qa.question }}</div>
+              <div class="question-a">{{ qa.answer?.substring(0, 50) }}...</div>
+            </div>
+            <el-empty v-if="qaHistory.length === 0" description="暂无提问记录" :image-size="80" />
+          </div>
+        </el-collapse-item>
+
+        <el-collapse-item title="我的笔记" name="notes">
+          <div class="notes-list">
+            <div
+              v-for="note in notes"
+              :key="note.id"
+              class="note-item"
+            >
+              <div class="note-content">{{ note.content }}</div>
+              <div class="note-time">{{ formatNoteTime(note.timestamp) }}</div>
+              <el-button
+                :icon="Delete"
+                type="danger"
+                size="small"
+                text
+                @click="handleDeleteNote(note.id)"
+              >
+                删除
+              </el-button>
+            </div>
+            <el-empty v-if="notes.length === 0" description="暂无笔记" :image-size="80" />
+          </div>
+          <el-button
+            type="primary"
+            size="small"
+            :icon="Plus"
+            class="add-note-btn"
+            @click="handleAddNote"
+          >
+            添加笔记
+          </el-button>
+        </el-collapse-item>
+      </el-collapse>
+    </el-scrollbar>
+  </div>
+</template>
+
+<script setup>
+/* eslint-disable vue/no-unused-vars */
+import { ref, computed } from 'vue'
+import {
+  Refresh,
+  CircleCheck,
+  Clock,
+  Circle,
+  ArrowRight,
+  Plus,
+  Delete
+} from '@element-plus/icons-vue'
+
+defineProps({
+  overallProgress: {
+    type: Number,
+    default: 0
+  },
+  watchedTime: {
+    type: String,
+    default: '00:00'
+  },
+  remainingTime: {
+    type: String,
+    default: '00:00'
+  },
+  knowledgeList: {
+    type: Array,
+    default: () => []
+  },
+  qaHistory: {
+    type: Array,
+    default: () => []
+  },
+  notes: {
+    type: Array,
+    default: () => []
+  }
+})
+
+defineEmits(['refresh', 'toggle-mastery', 'add-note', 'delete-note'])
+
+const activeCollapse = ref([])
+
+// 进度颜色
+const progressColor = computed(() => {
+  const progress = 0 // placeholder
+  if (progress >= 80) return '#67C23A'
+  if (progress >= 50) return '#E6A23C'
+  return '#1A5EB2'
+})
+
+// 已掌握数量
+const masteredCount = computed(() => {
+  return 0 // placeholder
+})
+
+// 总数量
+const totalCount = computed(() => {
+  return 0 // placeholder
+})
+
+// 获取状态文本
+const getStatusText = (status) => {
+  const statusMap = {
+    mastered: '已掌握',
+    learning: '学习中',
+    not_started: '未开始'
+  }
+  return statusMap[status] || '未知'
+}
+
+// 格式化笔记时间
+const formatNoteTime = (timestamp) => {
+  if (!timestamp) return ''
+  const date = new Date(timestamp)
+  return date.toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  })
+}
+
+// 刷新
+const handleRefresh = () => {
+  // Event emitted to parent
+}
+
+// 切换掌握状态
+const handleToggleMastery = () => {
+  // Event emitted to parent
+}
+
+// 添加笔记
+const handleAddNote = () => {
+  // Event emitted to parent
+}
+
+// 删除笔记
+const handleDeleteNote = () => {
+  // Event emitted to parent
+}
+</script>
+
+<style scoped>
+.progress-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #FFFFFF;
+  border-left: 1px solid #E4E7ED;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid #E4E7ED;
+}
+
+.panel-header h3 {
+  margin: 0;
+  color: #1A5EB2;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.panel-content {
+  flex: 1;
+  padding: 16px;
+}
+
+/* 整体进度 */
+.progress-overview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 16px 0;
+  border-bottom: 1px solid #E4E7ED;
+  margin-bottom: 16px;
+}
+
+.progress-circle {
+  margin-bottom: 16px;
+}
+
+.progress-text {
+  font-size: 18px;
+  font-weight: 700;
+  color: #303133;
+}
+
+.progress-info {
+  display: flex;
+  gap: 32px;
+}
+
+.info-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.info-label {
+  font-size: 12px;
+  color: #909399;
+}
+
+.info-value {
+  font-size: 16px;
+  font-weight: 600;
+  color: #303133;
+}
+
+/* 知识点掌握 */
+.mastery-section {
+  margin-bottom: 16px;
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.section-header h4 {
+  margin: 0;
+  color: #303133;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mastery-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mastery-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: #FAFBFC;
+  border: 1px solid #E4E7ED;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.mastery-item:hover {
+  border-color: #1A5EB2;
+  background: #F0F7FF;
+}
+
+.mastery-mastered {
+  border-color: #67C23A;
+  background: #F0F9FF;
+}
+
+.mastery-learning {
+  border-color: #E6A23C;
+  background: #FFF7E6;
+}
+
+.mastery-icon {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mastery-mastered .mastery-icon {
+  color: #67C23A;
+}
+
+.mastery-learning .mastery-icon {
+  color: #E6A23C;
+}
+
+.mastery-info {
+  flex: 1;
+}
+
+.mastery-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: #303133;
+}
+
+.mastery-status {
+  font-size: 11px;
+  color: #909399;
+}
+
+.mastery-arrow {
+  color: #C0C4CC;
+  font-size: 14px;
+}
+
+/* 学习记录 */
+.records-collapse {
+  border: none;
+}
+
+:deep(.el-collapse-item__header) {
+  background: #FAFBFC;
+  border: 1px solid #E4E7ED;
+  border-radius: 6px;
+  padding: 0 12px;
+  height: 40px;
+  margin-bottom: 8px;
+}
+
+:deep(.el-collapse-item__wrap) {
+  border: none;
+  background: transparent;
+}
+
+:deep(.el-collapse-item__content) {
+  padding-bottom: 0;
+}
+
+/* 提问历史 */
+.questions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.question-item {
+  padding: 12px;
+  background: #FAFBFC;
+  border-radius: 6px;
+}
+
+.question-q {
+  font-size: 13px;
+  font-weight: 500;
+  color: #303133;
+  margin-bottom: 6px;
+}
+
+.question-a {
+  font-size: 12px;
+  color: #606266;
+  line-height: 1.5;
+}
+
+/* 笔记列表 */
+.notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 200px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+
+.note-item {
+  padding: 12px;
+  background: #FAFBFC;
+  border: 1px solid #E4E7ED;
+  border-radius: 6px;
+}
+
+.note-content {
+  font-size: 13px;
+  color: #303133;
+  line-height: 1.5;
+  margin-bottom: 8px;
+}
+
+.note-time {
+  font-size: 11px;
+  color: #909399;
+  margin-bottom: 8px;
+}
+
+.add-note-btn {
+  width: 100%;
+}
+</style>
