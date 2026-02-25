@@ -1,8 +1,8 @@
 <template>
   <div class="script-page-container">
-    <el-row :gutter="20">
+    <div class="page-content">
       <!-- 主内容区 -->
-      <el-col :span="18">
+      <div class="main-content" :class="{ 'with-ai-chat': !aiChatCollapsed, 'ai-collapsed': aiChatCollapsed }">
         <el-card shadow="never" class="content-card">
           <div class="page-header">
             <el-breadcrumb separator="/">
@@ -12,43 +12,43 @@
             <h2>课程脚本编辑</h2>
           </div>
 
-          <ScriptEditor
-            :script="courseStore.script"
+          <WangEditor
+            :content="courseStore.script"
             :loading="courseStore.loading"
             @save="handleSaveScript"
-            ref="scriptEditorRef"
+            ref="editorRef"
           />
         </el-card>
-      </el-col>
+      </div>
 
       <!-- 右侧对话区 -->
-      <el-col :span="6">
-        <el-card shadow="never" class="chat-card">
-          <AiChatPanel
-            context="script"
-            @response="handleAiResponse"
-            ref="chatPanelRef"
-          />
-        </el-card>
-      </el-col>
-    </el-row>
+      <div class="ai-chat-section" :class="{ 'collapsed': aiChatCollapsed }">
+        <CollapsibleAiChat
+          context="script"
+          @response="handleAiResponse"
+          @collapse="handleAiChatCollapse"
+          ref="chatPanelRef"
+        />
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
 /* eslint-disable vue/multi-word-component-names */
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCourseStore } from '@/stores/course'
 import { ElMessage } from 'element-plus'
-import ScriptEditor from '@/components/Teacher/ScriptEditor.vue'
-import AiChatPanel from '@/components/Teacher/AiChatPanel.vue'
+import WangEditor from '@/components/Teacher/WangEditor.vue'
+import CollapsibleAiChat from '@/components/Teacher/CollapsibleAiChat.vue'
 
 const router = useRouter()
 const courseStore = useCourseStore()
 
-const scriptEditorRef = ref(null)
+const editorRef = ref(null)
 const chatPanelRef = ref(null)
+const aiChatCollapsed = ref(false)
 
 const handleSaveScript = async (scriptContent) => {
   try {
@@ -66,6 +66,10 @@ const handleSaveScript = async (scriptContent) => {
 
 const handleAiResponse = () => {
   // Handle AI response
+}
+
+const handleAiChatCollapse = (collapsed) => {
+  aiChatCollapsed.value = collapsed
 }
 
 onMounted(async () => {
@@ -92,14 +96,43 @@ onMounted(async () => {
   font-weight: 600;
 }
 
-.content-card,
-.chat-card {
-  border-radius: 8px;
-  height: 100%;
+.page-content {
+  display: flex;
+  position: relative;
+  height: calc(100vh - 120px);
 }
 
-.chat-card :deep(.el-card__body) {
-  padding: 0;
-  height: calc(100vh - 200px);
+.main-content {
+  flex: 1;
+  min-width: 0;
+  transition: all 0.3s;
+}
+
+.main-content.with-ai-chat {
+  margin-right: 380px;
+}
+
+/* 当AI助手收起时，main-content需要留出空间避免被遮挡 */
+.main-content.ai-collapsed {
+  margin-right: 60px;
+}
+
+.ai-chat-section {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 360px;
+  transition: all 0.3s;
+  z-index: 10;
+}
+
+.ai-chat-section.collapsed {
+  width: 60px;
+}
+
+.content-card {
+  border-radius: 8px;
+  height: 100%;
 }
 </style>

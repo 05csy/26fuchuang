@@ -1,8 +1,8 @@
 <template>
   <div class="knowledge-page-container">
-    <el-row :gutter="20">
+    <div class="page-content">
       <!-- 主内容区 -->
-      <el-col :span="18">
+      <div class="main-content" :class="{ 'with-ai-chat': !aiChatCollapsed, 'ai-collapsed': aiChatCollapsed }">
         <el-card shadow="never" class="content-card">
           <div class="page-header">
             <el-breadcrumb separator="/">
@@ -13,47 +13,82 @@
           </div>
 
           <KnowledgeTree
-            :tree-data="courseStore.knowledgeTree"
+            :tree-data="localTreeData"
             :loading="courseStore.loading"
             @confirm="handleConfirm"
+            @update="handleUpdateTree"
+            @back="handleBack"
           />
         </el-card>
-      </el-col>
+      </div>
 
       <!-- 右侧对话区 -->
-      <el-col :span="6">
-        <el-card shadow="never" class="chat-card">
-          <AiChatPanel
-            context="knowledge"
-            @response="handleAiResponse"
-          />
-        </el-card>
-      </el-col>
-    </el-row>
+      <div class="ai-chat-section" :class="{ 'collapsed': aiChatCollapsed }">
+        <CollapsibleAiChat
+          context="knowledge"
+          @response="handleAiResponse"
+          @collapse="handleAiChatCollapse"
+        />
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
 /* eslint-disable vue/multi-word-component-names */
-import { onMounted } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCourseStore } from '@/stores/course'
 import { ElMessage } from 'element-plus'
 import KnowledgeTree from '@/components/Teacher/KnowledgeTree.vue'
-import AiChatPanel from '@/components/Teacher/AiChatPanel.vue'
+import CollapsibleAiChat from '@/components/Teacher/CollapsibleAiChat.vue'
 
 const router = useRouter()
 const courseStore = useCourseStore()
 
-const handleConfirm = () => {
-  ElMessage.success('知识点已确认，将进入脚本编辑阶段')
-  setTimeout(() => {
-    router.push('/teacher/script')
-  }, 500)
+const localTreeData = ref([])
+const aiChatCollapsed = ref(false)
+
+// 监听store中的数据变化
+watch(() => courseStore.knowledgeTree, (newVal) => {
+  if (newVal) {
+    localTreeData.value = JSON.parse(JSON.stringify(newVal))
+  }
+}, { immediate: true, deep: true })
+
+// 更新知识树
+const handleUpdateTree = (newData) => {
+  localTreeData.value = newData
 }
 
+// 返回
+const handleBack = () => {
+  router.push('/teacher/workspace')
+}
+
+// 确认
+const handleConfirm = async () => {
+  try {
+    const result = await courseStore.updateKnowledgeTree(localTreeData.value)
+    if (result) {
+      ElMessage.success('知识结构已保存，将进入脚本编辑阶段')
+      setTimeout(() => {
+        router.push('/teacher/script')
+      }, 500)
+    }
+  } catch (error) {
+    ElMessage.error('保存失败，请重试')
+  }
+}
+
+// AI响应处理
 const handleAiResponse = () => {
   // Handle AI response
+}
+
+// AI助手收起状态变化
+const handleAiChatCollapse = (collapsed) => {
+  aiChatCollapsed.value = collapsed
 }
 
 onMounted(() => {
@@ -66,6 +101,7 @@ onMounted(() => {
 <style scoped>
 .knowledge-page-container {
   width: 100%;
+  height: calc(100vh - 120px);
 }
 
 .page-header {
@@ -79,13 +115,43 @@ onMounted(() => {
   font-weight: 600;
 }
 
-.content-card,
-.chat-card {
-  border-radius: 8px;
+.page-content {
+  display: flex;
+  position: relative;
+  height: calc(100vh - 120px);
 }
 
-.chat-card :deep(.el-card__body) {
-  padding: 0;
-  height: calc(100vh - 200px);
+.main-content {
+  flex: 1;
+  min-width: 0;
+  transition: all 0.3s;
+}
+
+.main-content.with-ai-chat {
+  margin-right: 380px;
+}
+
+/* 当AI助手收起时，main-content需要留出空间避免被遮挡 */
+.main-content.ai-collapsed {
+  margin-right: 60px;
+}
+
+.ai-chat-section {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 360px;
+  transition: all 0.3s;
+  z-index: 10;
+}
+
+.ai-chat-section.collapsed {
+  width: 60px;
+}
+
+.content-card {
+  border-radius: 8px;
+  height: 100%;
 }
 </style>

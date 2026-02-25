@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import Layout from '@/components/layout/Layout.vue'
 
 // 教师端页面组件（占位组件）
+const TeacherHome = () => import('@/views/Teacher/Home.vue')
 const TeacherWorkspace = () => import('@/views/Teacher/Workspace.vue')
 const TeacherKnowledge = () => import('@/views/Teacher/Knowledge.vue')
 const TeacherScript = () => import('@/views/Teacher/Script.vue')
@@ -9,7 +10,8 @@ const TeacherStyle = () => import('@/views/Teacher/Style.vue')
 const TeacherPreview = () => import('@/views/Teacher/Preview.vue')
 const TeacherStatistics = () => import('@/views/Teacher/Statistics.vue')
 
-// 学生端页面组件（占位组件）
+// 学生端页面组件
+const StudentCourses = () => import('@/views/Student/Courses.vue')
 const StudentCourse = () => import('@/views/Student/Course.vue')
 
 const routes = [
@@ -20,8 +22,14 @@ const routes = [
   {
     path: '/teacher',
     component: Layout,
-    redirect: '/teacher/workspace',
+    redirect: '/teacher/home',
     children: [
+      {
+        path: 'home',
+        name: 'TeacherHome',
+        component: TeacherHome,
+        meta: { title: '教师主页' }
+      },
       {
         path: 'workspace',
         name: 'TeacherWorkspace',
@@ -63,10 +71,16 @@ const routes = [
   {
     path: '/student',
     component: Layout,
-    redirect: '/student/course',
+    redirect: '/student/courses',
     children: [
       {
-        path: 'course',
+        path: 'courses',
+        name: 'StudentCourses',
+        component: StudentCourses,
+        meta: { title: '课程列表' }
+      },
+      {
+        path: 'course/:id?',
         name: 'StudentCourse',
         component: StudentCourse,
         meta: { title: '课程学习' }

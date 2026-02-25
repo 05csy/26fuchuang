@@ -1,8 +1,8 @@
 <template>
   <div class="workspace-container">
-    <el-row :gutter="20" class="workspace-content">
+    <div class="workspace-content">
       <!-- 左侧导航模块 -->
-      <el-col :span="4">
+      <div class="nav-section">
         <el-card shadow="never" class="nav-card">
           <div class="nav-header">
             <h3>工作空间</h3>
@@ -17,11 +17,11 @@
               <el-icon><Folder /></el-icon>
               <span>课程资料</span>
             </el-menu-item>
-            <el-menu-item index="knowledge" :disabled="!knowledgeTree">
+            <el-menu-item index="knowledge" :disabled="!hasMaterials">
               <el-icon><Share /></el-icon>
               <span>知识结构</span>
             </el-menu-item>
-            <el-menu-item index="script" :disabled="!script">
+            <el-menu-item index="script" :disabled="!knowledgeTree">
               <el-icon><Document /></el-icon>
               <span>脚本</span>
             </el-menu-item>
@@ -39,11 +39,11 @@
             </el-menu-item>
           </el-menu>
         </el-card>
-      </el-col>
+      </div>
 
       <!-- 右侧内容区域 -->
-      <el-col :span="14">
-        <el-card shadow="never" class="content-card">
+      <div class="main-section" :class="{ 'ai-collapsed': aiChatCollapsed }">
+        <el-card shadow="never" class="content-card" :class="{ 'with-ai-chat': !aiChatCollapsed }">
           <!-- 课程资料模块 -->
           <div v-show="currentTab === 'materials'" class="tab-content">
             <div class="content-header">
@@ -51,9 +51,10 @@
               <el-upload
                 ref="uploadRef"
                 :auto-upload="false"
-                :show-file-list="false"
                 :on-change="handleFileChange"
+                multiple
                 accept=".ppt,.pptx,.pdf,.doc,.docx"
+                :show-file-list="true"
               >
                 <el-button type="primary" :icon="Upload">
                   上传课件
@@ -124,6 +125,7 @@
               :tree-data="courseStore.knowledgeTree"
               :loading="courseStore.loading"
               @confirm="handleKnowledgeConfirm"
+              @update="handleUpdateTree"
             />
           </div>
 
@@ -141,9 +143,8 @@
                 <h4>脚本概览</h4>
                 <p>{{ getScriptSummary() }}</p>
                 <div class="script-stats">
-                  <el-statistic title="字数" :value="courseStore.script.length" />
+                  <el-statistic title="字符数" :value="courseStore.script.length" />
                   <el-statistic title="段落数" :value="getParagraphCount()" />
-                  <el-statistic title="章节数" :value="getChapterCount()" />
                 </div>
               </div>
             </div>
@@ -277,19 +278,18 @@
             </el-empty>
           </div>
         </el-card>
-      </el-col>
+      </div>
 
       <!-- 右侧对话区 -->
-      <el-col :span="6">
-        <el-card shadow="never" class="chat-card">
-          <AiChatPanel
-            :context="currentTab"
-            @response="handleAiResponse"
-            ref="chatPanelRef"
-          />
-        </el-card>
-      </el-col>
-    </el-row>
+      <div class="ai-chat-section" :class="{ 'collapsed': aiChatCollapsed }">
+        <CollapsibleAiChat
+          :context="currentTab"
+          @response="handleAiResponse"
+          @collapse="handleAiChatCollapse"
+          ref="chatPanelRef"
+        />
+      </div>
+    </div>
   </div>
 </template>
 
@@ -312,7 +312,7 @@ import {
 } from '@element-plus/icons-vue'
 import * as api from '@/api'
 import KnowledgeTree from '@/components/Teacher/KnowledgeTree.vue'
-import AiChatPanel from '@/components/Teacher/AiChatPanel.vue'
+import CollapsibleAiChat from '@/components/Teacher/CollapsibleAiChat.vue'
 
 /* eslint-disable vue/multi-word-component-names */
 
@@ -323,13 +323,17 @@ const currentTab = ref('materials')
 const parsingMaterial = ref(null)
 const chatPanelRef = ref(null)
 const uploadRef = ref(null)
+const uploadFileList = ref([])
 
 // 计算属性
 const knowledgeTree = computed(() => courseStore.knowledgeTree)
 const script = computed(() => courseStore.script)
+const hasMaterials = computed(() => courseStore.materials.length > 0)
 const hasScript = computed(() => !!courseStore.script)
 const hasConfig = computed(() => !!courseStore.courseConfig)
 const hasSubmitted = computed(() => !!courseStore.videoPreview)
+const aiChatCollapsed = ref(false)
+const aiChatSpan = computed(() => aiChatCollapsed.value ? 1 : 6)
 
 // 导航选择
 const handleNavSelect = (index) => {
@@ -339,14 +343,7 @@ const handleNavSelect = (index) => {
 
 // 文件类型图标映射
 const getFileIcon = (type) => {
-  const iconMap = {
-    ppt: 'Document',
-    pptx: 'Document',
-    pdf: 'Document',
-    doc: 'Document',
-    docx: 'Document'
-  }
-  return iconMap[type?.toLowerCase()] || 'Document'
+  return Document
 }
 
 // 格式化日期
@@ -362,30 +359,54 @@ const formatDate = (dateString) => {
   })
 }
 
-// 处理文件选择
-const handleFileChange = async (file) => {
-  const validTypes = ['application/vnd.ms-powerpoint',
+// 处理文件选择（支持多文件上传）
+const handleFileChange = async (file, fileList) => {
+  const validTypes = [
+    'application/vnd.ms-powerpoint',
     'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     'application/pdf',
     'application/msword',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document']
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  ]
 
   if (!validTypes.includes(file.raw.type)) {
     ElMessage.warning('仅支持上传 PPT、PPTX、PDF、Word 格式的文件')
-    return
+    return false
   }
 
+  // 直接上传文件
   try {
     const result = await courseStore.uploadMaterial(file.raw)
     if (result) {
-      ElMessage.success(`课件 "${result.data.fileName}" 上传成功`)
+      ElMessage.success(`课件 "${file.name}" 上传成功`)
     }
   } catch (error) {
-    ElMessage.error('文件上传失败，请重试')
+    ElMessage.error(`课件 "${file.name}" 上传失败`)
+    return false
   }
+
+  return true
 }
 
-// 解析课件知识点
+// 上传文件处理
+const uploadFiles = async () => {
+  if (uploadFileList.value.length === 0) return
+
+  for (const file of uploadFileList.value) {
+    try {
+      const result = await courseStore.uploadMaterial(file.raw)
+      if (result) {
+        ElMessage.success(`课件 "${result.data.fileName}" 上传成功`)
+      }
+    } catch (error) {
+      ElMessage.error(`课件 "${file.name}" 上传失败`)
+    }
+  }
+
+  uploadFileList.value = []
+}
+
+// 解析课件知识点（合并多个课件的知识点）
 const handleParseMaterial = async (material) => {
   parsingMaterial.value = material.id
 
@@ -393,8 +414,18 @@ const handleParseMaterial = async (material) => {
     const result = await api.getKnowledgeTree(courseStore.currentCourseId)
 
     if (result.success) {
-      // 更新知识树
-      courseStore.knowledgeTree = result.data.tree
+      // 如果已有知识树，合并新知识点
+      if (courseStore.knowledgeTree && courseStore.knowledgeTree.length > 0) {
+        // 合并逻辑：添加新的章节或合并到现有章节
+        const existingTree = courseStore.knowledgeTree
+        const newTree = result.data.tree
+
+        // 简单合并：追加新章节
+        const mergedTree = [...existingTree, ...newTree]
+        courseStore.knowledgeTree = mergedTree
+      } else {
+        courseStore.knowledgeTree = result.data.tree
+      }
 
       // 更新材料状态
       const materialIndex = courseStore.materials.findIndex(m => m.id === material.id)
@@ -402,61 +433,49 @@ const handleParseMaterial = async (material) => {
         courseStore.materials[materialIndex].status = 'parsed'
       }
 
-      ElMessage.success('知识点解析成功！请查看"知识结构"模块')
+      ElMessage.success('知识点解析成功！已合并到知识结构中')
 
-      // 通过对话区提示用户
       if (chatPanelRef.value) {
-        chatPanelRef.value.addSystemMessage(`课件 "${material.name}" 已成功解析，提取了 ${result.data.tree.length} 个章节的知识点。请在左侧导航切换到"知识结构"查看详情。`)
+        chatPanelRef.value.addSystemMessage(`课件 "${material.name}" 已成功解析。知识点已合并到知识结构中。`)
       }
     }
   } catch (error) {
     ElMessage.error('知识点解析失败，请重试')
 
-    // 模拟内容不清晰的场景
     if (chatPanelRef.value) {
-      chatPanelRef.value.addSystemMessage(`课件解析时发现部分内容可能不够清晰。为了确保知识点的完整性，请问：\n\n1. 课件中是否包含完整的教学大纲？\n2. 是否需要补充相关的案例或示例？\n\n您可以告诉我需要调整的内容，我会帮您完善知识点结构。`)
+      chatPanelRef.value.addSystemMessage(`课件解析时发现部分内容可能不够清晰。您可以告诉我需要调整的内容，我会帮您完善知识点结构。`)
     }
   } finally {
     parsingMaterial.value = null
   }
 }
 
+// 更新知识树
+const handleUpdateTree = (newData) => {
+  courseStore.knowledgeTree = newData
+}
+
 // 知识点确认
-const handleKnowledgeConfirm = () => {
-  ElMessageBox.confirm(
-    '确认知识点结构无误吗？确认后将进入脚本编辑阶段。',
-    '确认知识点',
-    {
-      confirmButtonText: '确认无误',
-      cancelButtonText: '继续修改',
-      type: 'info'
+const handleKnowledgeConfirm = async () => {
+  try {
+    const result = await courseStore.updateKnowledgeTree(courseStore.knowledgeTree)
+    if (result) {
+      ElMessage.success('知识点已保存')
+      currentTab.value = 'script'
     }
-  ).then(() => {
-    // 保存知识点树
-    api.updateKnowledgeTree(courseStore.currentCourseId, courseStore.knowledgeTree)
-      .then(() => {
-        ElMessage.success('知识点已保存')
-        currentTab.value = 'script'
-      })
-  }).catch(() => {
-    // 用户选择继续修改，不做操作
-  })
+  } catch (error) {
+    ElMessage.error('保存失败，请重试')
+  }
 }
 
 // AI响应处理
 const handleAiResponse = (response) => {
   console.log('AI Response:', response)
+}
 
-  // 如果包含练习题，可以在这里做额外处理
-  if (response.exercise) {
-    ElMessage.info('AI 为您推荐了一道练习题，请查看对话区')
-  }
-
-  // 如果是对脚本修改的响应，更新脚本并高亮
-  if (response.scriptModified && response.newScript) {
-    courseStore.script = response.newScript
-    ElMessage.success('AI 已为您更新脚本内容')
-  }
+// AI助手收起状态变化
+const handleAiChatCollapse = (collapsed) => {
+  aiChatCollapsed.value = collapsed
 }
 
 // 跳转到脚本编辑页面
@@ -482,21 +501,14 @@ const goToStatisticsPage = () => {
 // 获取脚本摘要
 const getScriptSummary = () => {
   if (!courseStore.script) return ''
-  const lines = courseStore.script.split('\n').filter(line => line.trim())
-  const firstLines = lines.slice(0, 3).join(' ')
-  return firstLines.length > 100 ? firstLines.substring(0, 100) + '...' : firstLines
+  const text = courseStore.script.replace(/<[^>]*>/g, '')
+  return text.length > 100 ? text.substring(0, 100) + '...' : text
 }
 
 // 获取段落数
 const getParagraphCount = () => {
   if (!courseStore.script) return 0
-  return courseStore.script.split('\n\n').filter(p => p.trim()).length
-}
-
-// 获取章节数
-const getChapterCount = () => {
-  if (!courseStore.script) return 0
-  return (courseStore.script.match(/^##\s/gm) || []).length
+  return (courseStore.script.match(/<p>/g) || []).length
 }
 
 // 获取配置标签
@@ -521,10 +533,32 @@ onMounted(async () => {
 .workspace-container {
   width: 100%;
   height: calc(100vh - 120px);
+  display: flex;
+  flex-direction: column;
 }
 
 .workspace-content {
+  flex: 1;
+  display: flex;
+  gap: 20px;
+  position: relative;
+}
+
+/* 导航卡片 */
+.nav-section {
+  flex-shrink: 0;
+  width: 180px;
+}
+
+.main-section {
+  flex: 1;
+  min-width: 0;
+  transition: all 0.3s;
+}
+
+.nav-card {
   height: 100%;
+  border-radius: 8px;
 }
 
 /* 导航卡片 */
@@ -566,6 +600,31 @@ onMounted(async () => {
   height: 100%;
   border-radius: 8px;
   overflow: hidden;
+  transition: all 0.3s;
+}
+
+.content-card.with-ai-chat {
+  margin-right: 380px;
+}
+
+/* 当AI助手收起时，main-section需要留出空间避免被遮挡 */
+.main-section.ai-collapsed {
+  margin-right: 60px;
+}
+
+/* AI助手区域 */
+.ai-chat-section {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 360px;
+  transition: all 0.3s;
+  z-index: 10;
+}
+
+.ai-chat-section.collapsed {
+  width: 60px;
 }
 
 .tab-content {

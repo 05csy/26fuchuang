@@ -1,39 +1,34 @@
 <template>
   <div class="knowledge-tree-container">
     <div class="tree-header">
-      <h3>知识点结构图</h3>
-      <el-tag type="info" size="small">XMind 风格</el-tag>
+      <div class="header-left">
+        <h3>知识结构</h3>
+        <el-tag type="info" size="small">可编辑</el-tag>
+      </div>
+      <div class="header-actions">
+        <el-button size="small" :icon="Plus" @click="handleAddRoot">
+          添加根节点
+        </el-button>
+        <el-button size="small" :icon="RefreshLeft" @click="handleReset">
+          重置
+        </el-button>
+      </div>
     </div>
 
     <div class="tree-content" v-loading="loading">
-      <el-tree
-        v-if="treeData && treeData.length > 0"
-        :data="treeData"
-        :props="treeProps"
-        node-key="id"
-        :default-expand-all="true"
-        :expand-on-click-node="false"
-        class="custom-tree"
-      >
-        <template #default="{ node, data }">
-          <div class="tree-node" :class="`node-${data.type}`">
-            <el-icon class="node-icon">
-              <component :is="getIconComponent(data.icon)" />
-            </el-icon>
-            <span class="node-label">{{ data.label }}</span>
-            <el-tag
-              v-if="data.type"
-              :type="getNodeType(data.type)"
-              size="small"
-              class="node-type-tag"
-            >
-              {{ getNodeTypeText(data.type) }}
-            </el-tag>
-          </div>
-        </template>
-      </el-tree>
+      <div v-if="treeData && treeData.length > 0" class="mind-map">
+        <KnowledgeNode
+          v-for="(node, index) in treeData"
+          :key="node.id"
+          :node="node"
+          :level="0"
+          @update="handleUpdateNode"
+          @delete="handleDeleteNode"
+          @add-child="handleAddChild"
+        />
+      </div>
 
-      <el-empty v-else description="暂无知识点数据" />
+      <el-empty v-else description="暂无知识点，请点击上方按钮添加或上传课件自动生成" />
     </div>
 
     <div class="tree-footer">
@@ -43,13 +38,13 @@
         show-icon
       >
         <template #default>
-          请检查以上知识点是否完整？如有缺失或需要调整，请告诉我。
-          您也可以点击【确定】按钮进入下一步。
+          点击节点可编辑内容，拖拽可调整位置。完成后点击下方按钮进入下一步。
         </template>
       </el-alert>
       <div class="footer-actions">
-        <el-button type="primary" @click="handleConfirm" :loading="loading">
-          确定，进入下一步
+        <el-button @click="handleBack" :icon="ArrowLeft">返回</el-button>
+        <el-button type="primary" @click="handleConfirm" :loading="saving">
+          确认，进入下一步
         </el-button>
       </div>
     </div>
@@ -57,13 +52,10 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
-import {
-  FolderOpened,
-  Document,
-  CircleCheck,
-  Star
-} from '@element-plus/icons-vue'
+import { ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import { Plus, RefreshLeft, ArrowLeft } from '@element-plus/icons-vue'
+import KnowledgeNode from './KnowledgeNode.vue'
 
 const props = defineProps({
   treeData: {
@@ -76,49 +68,134 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['confirm'])
+const emit = defineEmits(['confirm', 'update', 'back'])
 
-const treeProps = {
-  children: 'children',
-  label: 'label'
-}
+const saving = ref(false)
+const originalTree = ref([])
 
-// 图标组件映射
-const iconMap = {
-  FolderOpened,
-  Document,
-  CircleCheck,
-  Star
-}
-
-const getIconComponent = (iconName) => {
-  return iconMap[iconName] || Document
-}
-
-// 节点类型对应的标签样式
-const getNodeType = (type) => {
-  const typeMap = {
-    chapter: 'primary',
-    knowledge: 'success',
-    point: 'info',
-    example: 'warning'
+// 监听原始数据变化
+watch(() => props.treeData, (newVal) => {
+  if (newVal) {
+    originalTree.value = JSON.parse(JSON.stringify(newVal))
   }
-  return typeMap[type] || 'info'
+}, { immediate: true, deep: true })
+
+// 生成唯一ID
+const generateId = () => {
+  return 'node_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9)
 }
 
-// 节点类型对应的文本
-const getNodeTypeText = (type) => {
-  const typeMap = {
-    chapter: '章节',
-    knowledge: '知识点',
-    point: '关键点',
-    example: '示例'
+// 添加根节点
+const handleAddRoot = () => {
+  const newNode = {
+    id: generateId(),
+    label: '新章节',
+    type: 'chapter',
+    icon: 'FolderOpened',
+    children: []
   }
-  return typeMap[type] || ''
+  const newData = [...props.treeData, newNode]
+  emit('update', newData)
 }
 
+// 更新节点
+const handleUpdateNode = (nodeId, newData) => {
+  const updateNode = (nodes) => {
+    for (let i = 0; i < nodes.length; i++) {
+      if (nodes[i].id === nodeId) {
+        nodes[i] = { ...nodes[i], ...newData }
+        return true
+      }
+      if (nodes[i].children && nodes[i].children.length > 0) {
+        if (updateNode(nodes[i].children)) {
+          return true
+        }
+      }
+    }
+    return false
+  }
+
+  const newTree = JSON.parse(JSON.stringify(props.treeData))
+  updateNode(newTree)
+  emit('update', newTree)
+}
+
+// 删除节点
+const handleDeleteNode = (nodeId) => {
+  const deleteNode = (nodes) => {
+    for (let i = 0; i < nodes.length; i++) {
+      if (nodes[i].id === nodeId) {
+        nodes.splice(i, 1)
+        return true
+      }
+      if (nodes[i].children && nodes[i].children.length > 0) {
+        if (deleteNode(nodes[i].children)) {
+          return true
+        }
+      }
+    }
+    return false
+  }
+
+  const newTree = JSON.parse(JSON.stringify(props.treeData))
+  deleteNode(newTree)
+  emit('update', newTree)
+}
+
+// 添加子节点
+const handleAddChild = (parentId) => {
+  const addChild = (nodes) => {
+    for (let node of nodes) {
+      if (node.id === parentId) {
+        if (!node.children) {
+          node.children = []
+        }
+        const newNode = {
+          id: generateId(),
+          label: '新知识点',
+          type: 'knowledge',
+          icon: 'Document',
+          children: []
+        }
+        node.children.push(newNode)
+        return true
+      }
+      if (node.children && node.children.length > 0) {
+        if (addChild(node.children)) {
+          return true
+        }
+      }
+    }
+    return false
+  }
+
+  const newTree = JSON.parse(JSON.stringify(props.treeData))
+  addChild(newTree)
+  emit('update', newTree)
+}
+
+// 重置
+const handleReset = () => {
+  emit('update', JSON.parse(JSON.stringify(originalTree.value)))
+  ElMessage.info('已重置为原始数据')
+}
+
+// 返回
+const handleBack = () => {
+  emit('back')
+}
+
+// 确认
 const handleConfirm = () => {
-  emit('confirm')
+  if (props.treeData.length === 0) {
+    ElMessage.warning('请先添加知识结构')
+    return
+  }
+  saving.value = true
+  setTimeout(() => {
+    saving.value = false
+    emit('confirm')
+  }, 500)
 }
 </script>
 
@@ -139,85 +216,35 @@ const handleConfirm = () => {
   border-bottom: 1px solid #E4E7ED;
 }
 
-.tree-header h3 {
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.header-left h3 {
   margin: 0;
   color: #1A5EB2;
   font-size: 18px;
   font-weight: 600;
 }
 
+.header-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .tree-content {
   flex: 1;
-  padding: 20px;
+  padding: 24px;
   overflow-y: auto;
+  background: linear-gradient(135deg, #F5F7FA 0%, #E8F4FF 100%);
 }
 
-.custom-tree {
-  background: transparent;
-}
-
-:deep(.el-tree-node__content) {
-  height: 40px;
-  padding-left: 10px !important;
-}
-
-:deep(.el-tree-node__content:hover) {
-  background-color: #F0F7FF;
-}
-
-:deep(.el-tree-node__expand-icon) {
-  color: #1A5EB2;
-}
-
-.tree-node {
+.mind-map {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: 6px;
-  transition: all 0.2s;
-  flex: 1;
-}
-
-.tree-node:hover {
-  background-color: #F0F7FF;
-}
-
-.node-icon {
-  font-size: 18px;
-  flex-shrink: 0;
-}
-
-.node-chapter .node-icon {
-  color: #1A5EB2;
-}
-
-.node-knowledge .node-icon {
-  color: #67C23A;
-}
-
-.node-point .node-icon {
-  color: #909399;
-}
-
-.node-example .node-icon {
-  color: #E6A23C;
-}
-
-.node-label {
-  flex: 1;
-  font-size: 14px;
-  color: #303133;
-}
-
-.node-chapter .node-label {
-  font-weight: 600;
-  font-size: 15px;
-}
-
-.node-type-tag {
-  flex-shrink: 0;
-  font-size: 12px;
+  flex-direction: column;
+  gap: 20px;
 }
 
 .tree-footer {
@@ -229,17 +256,18 @@ const handleConfirm = () => {
 .footer-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 12px;
   margin-top: 16px;
 }
 
 /* 自定义滚动条 */
 .tree-content::-webkit-scrollbar {
-  width: 6px;
+  width: 8px;
 }
 
 .tree-content::-webkit-scrollbar-thumb {
   background-color: #DCDFE6;
-  border-radius: 3px;
+  border-radius: 4px;
 }
 
 .tree-content::-webkit-scrollbar-thumb:hover {
