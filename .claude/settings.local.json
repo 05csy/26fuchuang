@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cd C:\\\\Users\\\\xxxx\\\\Desktop\\\\服创\\\\17届\\\\myproject1-3:*)",
+      "Bash(cd:*)",
+      "Bash(cd D:\\\\myproject\\\\myproject1-5:*)"
+    ]
+  }
+}
